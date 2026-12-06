@@ -1,4 +1,4 @@
-# AI-Powered Travel Itinerary Planner
+# AI-Powered Travel Itinerary Planner and Budget Optimization
 **Personalized Trip Planning and Budget Optimization**
 
 A runnable college-project prototype based on the presentation. React + Vite frontend, Node.js + Express backend, and a free rule-based demo planner (no paid API key required).
