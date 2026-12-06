@@ -185,39 +185,141 @@ export default function App() {
   const [error, setError] = useState("");
   const [chosenDestination, setChosenDestination] = useState("");
   const [savedPlan, setSavedPlan] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("wayfarer-saved-plan") || "null"); } catch { return null; }
+    try { return JSON.parse(localStorage.getItem("wayfarer-saved-plan") || "null"); }
+    catch { return null; }
   });
   const [showSaved, setShowSaved] = useState(false);
   const [apiStatus, setApiStatus] = useState("checking");
+
   useEffect(() => {
-    fetch("/api/health").then(r => r.ok ? r.json() : Promise.reject()).then(() => setApiStatus("online")).catch(() => setApiStatus("offline"));
+    fetch("https://ai-travel-planner-backend-wmkf.onrender.com/api/health")
+      .then(response => {
+        if (!response.ok) throw new Error("Backend health check failed");
+        return response.json();
+      })
+      .then(() => setApiStatus("online"))
+      .catch(() => setApiStatus("offline"));
   }, []);
-  const scrollToPlanner = () => document.getElementById("planner")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  const generate = async form => {
-    setLoading(true); setError(""); setPlan(null);
-    try {
-      const response = await fetch("/api/plan", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(form) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Unable to generate itinerary.");
-      setPlan(data);
-      window.setTimeout(() => document.getElementById("trip-results")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
-    } catch (e) {
-      setError(`${e.message || "The planner could not connect."} Make sure the backend is running with npm run dev.`);
-    } finally { setLoading(false); }
+
+  const scrollToPlanner = () => {
+    document.getElementById("planner")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  const generate = async form => {
+    setLoading(true);
+    setError("");
+    setPlan(null);
+
+    try {
+      const response = await fetch("https://ai-travel-planner-backend-wmkf.onrender.com/api/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form)
+      });
+
+      const text = await response.text();
+console.log("API Response:", text);
+
+let data;
+try {
+  data = JSON.parse(text);
+} catch {
+  throw new Error("Backend returned HTML instead of JSON: " + text.slice(0, 150));
+}
+      if (!response.ok) throw new Error(data.error || "Unable to generate itinerary.");
+
+      setPlan(data);
+      window.setTimeout(() => {
+        document.getElementById("trip-results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 80);
+    } catch (e) {
+      setError(e.message || "The planner could not connect. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const savePlan = () => {
     if (!plan) return;
     setSavedPlan(plan);
     localStorage.setItem("wayfarer-saved-plan", JSON.stringify(plan));
   };
+
   const loadSaved = () => {
-    if (savedPlan) { setPlan(savedPlan); setShowSaved(false); window.setTimeout(() => document.getElementById("trip-results")?.scrollIntoView({behavior:"smooth",block:"start"}),80); }
-    else setShowSaved(true);
+    if (savedPlan) {
+      setPlan(savedPlan);
+      setShowSaved(false);
+      window.setTimeout(() => {
+        document.getElementById("trip-results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 80);
+    } else {
+      setShowSaved(true);
+    }
   };
+
   const chooseDestination = name => {
     setChosenDestination(name);
     scrollToPlanner();
     window.setTimeout(() => document.getElementById("destination")?.focus(), 400);
   };
-  return <><Header onPlan={scrollToPlanner} saved={Boolean(savedPlan)} onSaved={loadSaved}/><main><Hero onPlan={scrollToPlanner}/><section className="planner-section section-wrap" id="planner"><div className="planner-intro"><span className="section-kicker">MADE FOR THE WAY YOU WANDER</span><h2>Your trip should feel like <em>you.</em></h2><p>No cookie-cutter packages. Just a starting point built around your budget, your pace and what makes you curious.</p><div className="planner-trust"><span><Check size={15}/> Your interests</span><span><Check size={15}/> Your budget</span><span><Check size={15}/> Your pace</span></div><div className="planner-image-wrap"><img src={getImage("photo-1476514525535-07fb3b4ae5f1", 1100)} alt="A peaceful lake and mountains" loading="lazy"/><span className="image-caption"><Compass size={15}/> There's a whole world out there.</span></div><div className="planner-status"><span className={`status-dot ${apiStatus === "online" ? "online" : apiStatus === "offline" ? "offline" : ""}`}/><span>{apiStatus === "online" ? "Planner engine connected" : apiStatus === "offline" ? "Backend not connected — start the server" : "Connecting to planner engine..."}</span><span className="demo-tag">DEMO MODE</span></div></div><div className="planner-form-wrap"><TripSearch onGenerate={generate} loading={loading} initialDestination={chosenDestination}/>{error && <div className="error-banner" role="alert"><CircleHelp size={18}/><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss error"><X size={16}/></button></div>}</div></section><ItineraryResults plan={plan} onClose={() => setPlan(null)} onSave={savePlan} saved={Boolean(savedPlan && plan && savedPlan.destination === plan.destination && savedPlan.dates?.startDate === plan.dates?.startDate)}/><Destinations onChoose={chooseDestination}/><HowItWorks/><BudgetSection/><section className="closing-cta"><img src={getImage("photo-1500530855697-b586d89ba3ee", 1800)} alt="Golden light across a scenic landscape" loading="lazy"/><div className="closing-overlay"/><div className="closing-content"><span className="eyebrow eyebrow-light">THE WORLD IS WAITING</span><h2>Somewhere out there,<br/><em>it's already your time.</em></h2><button className="button button-cream" onClick={scrollToPlanner}>Plan your escape <ArrowRight size={17}/></button></div></section></main><Footer onPlan={scrollToPlanner}/>{showSaved && <div className="modal-backdrop" onClick={() => setShowSaved(false)}><div className="saved-modal" onClick={e => e.stopPropagation()}><button className="icon-button modal-close" onClick={() => setShowSaved(false)}><X size={18}/></button><span className="modal-icon"><Bookmark size={22}/></span><h3>No saved journeys yet</h3><p>Generate a trip plan and tap “Save plan” to keep it in this browser.</p><button className="button button-dark" onClick={() => {setShowSaved(false);scrollToPlanner();}}>Plan a trip <ArrowRight size={16}/></button></div></div>}</>;
+
+  return <>
+    <Header onPlan={scrollToPlanner} saved={Boolean(savedPlan)} onSaved={loadSaved} />
+    <main>
+      <Hero onPlan={scrollToPlanner} />
+      <section className="planner-section section-wrap" id="planner">
+        <div className="planner-intro">
+          <span className="section-kicker">MADE FOR THE WAY YOU WANDER</span>
+          <h2>Your trip should feel like <em>you.</em></h2>
+          <p>No cookie-cutter packages. Just a starting point built around your budget, your pace and what makes you curious.</p>
+          <div className="planner-trust">
+            <span><Check size={15}/> Your interests</span>
+            <span><Check size={15}/> Your budget</span>
+            <span><Check size={15}/> Your pace</span>
+          </div>
+          <div className="planner-image-wrap">
+            <img src={getImage("photo-1476514525535-07fb3b4ae5f1", 1100)} alt="A peaceful lake and mountains" loading="lazy" />
+            <span className="image-caption"><Compass size={15}/> There's a whole world out there.</span>
+          </div>
+          <div className="planner-status">
+            <span className={`status-dot ${apiStatus === "online" ? "online" : apiStatus === "offline" ? "offline" : ""}`} />
+            <span>{apiStatus === "online" ? "Planner engine connected" : apiStatus === "offline" ? "Backend not connected" : "Connecting to planner engine..."}</span>
+            <span className="demo-tag">DEMO MODE</span>
+          </div>
+        </div>
+        <div className="planner-form-wrap">
+          <TripSearch onGenerate={generate} loading={loading} initialDestination={chosenDestination} />
+          {error && <div className="error-banner" role="alert"><CircleHelp size={18}/><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss error"><X size={16}/></button></div>}
+        </div>
+      </section>
+      <ItineraryResults
+        plan={plan}
+        onClose={() => setPlan(null)}
+        onSave={savePlan}
+        saved={Boolean(savedPlan && plan && savedPlan.destination === plan.destination && savedPlan.dates?.startDate === plan.dates?.startDate)}
+      />
+      <Destinations onChoose={chooseDestination} />
+      <HowItWorks />
+      <BudgetSection />
+      <section className="closing-cta">
+        <img src={getImage("photo-1500530855697-b586d89ba3ee", 1800)} alt="Golden light across a scenic landscape" loading="lazy" />
+        <div className="closing-overlay" />
+        <div className="closing-content">
+          <span className="eyebrow eyebrow-light">THE WORLD IS WAITING</span>
+          <h2>Somewhere out there,<br/><em>it's already your time.</em></h2>
+          <button className="button button-cream" onClick={scrollToPlanner}>Plan your escape <ArrowRight size={17}/></button>
+        </div>
+      </section>
+    </main>
+    <Footer onPlan={scrollToPlanner} />
+    {showSaved && <div className="modal-backdrop" onClick={() => setShowSaved(false)}>
+      <div className="saved-modal" onClick={e => e.stopPropagation()}>
+        <button className="icon-button modal-close" onClick={() => setShowSaved(false)}><X size={18}/></button>
+        <span className="modal-icon"><Bookmark size={22}/></span>
+        <h3>No saved journeys yet</h3>
+        <p>Generate a trip plan and tap “Save plan” to keep it in this browser.</p>
+        <button className="button button-dark" onClick={() => { setShowSaved(false); scrollToPlanner(); }}>Plan a trip <ArrowRight size={16}/></button>
+      </div>
+    </div>}
+  </>;
 }
